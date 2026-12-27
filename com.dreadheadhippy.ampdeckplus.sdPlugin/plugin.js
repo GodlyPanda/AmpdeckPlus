@@ -3478,21 +3478,32 @@
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = COLORS.BLACK;
         ctx.fillRect(0, 0, 200, 100);
-        ctx.fillStyle = accent;
-        ctx.font = 'bold 16px sans-serif';
-        ctx.fillText(paused ? label + '  Ⅱ' : label, 8, 24);
+        const inset = 6;
+        const available = canvas.width - 2 * inset;
+        ctx.fillStyle = blendAccent(accent, '#ffffff', 0.25);
+        ctx.font = 'bold 21px sans-serif';
+        ctx.fillText(paused ? label + '  Ⅱ' : label, inset, 21);
         ctx.fillStyle = color;
         if (showProgress) {
-            ctx.font = 'bold 26px sans-serif';
-            ctx.fillText(value, 8, 64, 184);
+            ctx.font = 'bold 32px sans-serif';
+            ctx.fillText(value, inset, 65, available);
             ctx.fillStyle = COLORS.DARK_GRAY;
-            ctx.fillRect(8, 83, 184, 6);
+            ctx.fillRect(inset, 82, available, 9);
             ctx.fillStyle = accent;
-            ctx.fillRect(8, 83, 184 * progress / 100, 6);
+            ctx.fillRect(inset, 82, available * progress / 100, 9);
         } else {
-            const lines = statusPhrases(ctx, value, 24, 2, 184);
-            const firstBaseline = lines.length === 1 ? 66 : 55;
-            lines.forEach((line, index) => ctx.fillText(line, 8, firstBaseline + index * 28, 184));
+            // Prefer large type, shrinking only when needed to preserve two full lines.
+            let lines;
+            for (const size of [32, 30, 28, 26, 24]) {
+                lines = statusPhrases(ctx, value, size, 3, available);
+                if (lines.length <= 2 && lines.every(line => ctx.measureText(line).width <= available)) break;
+            }
+            if (lines.length > 2) {
+                lines = lines.slice(0, 2);
+                lines[1] += '…';
+            }
+            const firstBaseline = lines.length === 1 ? 69 : 54;
+            lines.forEach((line, index) => ctx.fillText(line, inset, firstBaseline + index * 33, available));
         }
         sendImage(context, canvas.toDataURL('image/png'));
         action.statusFrame = frame;
