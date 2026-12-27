@@ -230,6 +230,8 @@ function onDidReceiveSettings(data) {
 function onKeyDown(data) {
     const { context, action } = data;
 
+    if (action === ACTIONS.ALBUM_ART && buttonRenderer.albumTile(context)) return;
+
     // Initialize hold state before the stopped check so keyUp can still fire
     // actions that are valid from stopped state (e.g. PLAYLIST launches Plexamp).
     state.buttonHoldState[context] = {
@@ -1102,6 +1104,9 @@ function updateDisplay(context) {
     switch (action) {
         case ACTIONS.ALBUM_ART:
             buttonRenderer.renderAlbumArt(context);
+            break;
+        case ACTIONS.AJAZZ_STATUS:
+            buttonRenderer.renderAjazzStatus(context);
             break;
         case ACTIONS.PLAY_PAUSE:
             buttonRenderer.renderPlayPause(context);

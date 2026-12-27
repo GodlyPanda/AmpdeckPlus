@@ -62,6 +62,27 @@
       "PropertyInspectorPath": "pi-strip.html"
     },
     {
+      "Icon": "imgs/strip-icon.png",
+      "Name": "Plexamp Status (AJAZZ)",
+      "States": [
+        {
+          "Image": "imgs/strip-encoder-icon.png",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Encoder"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "Tooltip": "Display track, artist, album or playback time",
+      "UUID": "com.dreadheadhippy.ampdeckplus.ajazz-status",
+      "PropertyInspectorPath": "pi.html",
+      "Encoder": {
+        "layout": "layouts/ajazz.json"
+      }
+    },
+    {
       "Icon": "imgs/play-pause-icon",
       "Name": "Play / Pause",
       "States": [

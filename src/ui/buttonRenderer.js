@@ -3,7 +3,7 @@
  * Canvas-based rendering for Stream Deck buttons
  */
 
-import { CANVAS, COLORS, RATING } from '../core/constants.js';
+import { ACTIONS, CANVAS, COLORS, RATING } from '../core/constants.js';
 import { formatTime, formatRating } from '../utils/helpers.js';
 import state from '../core/stateManager.js';
 
@@ -18,10 +18,26 @@ function getTextColor() {
  * Get accent color (uses dominant color if dynamic colors enabled)
  */
 function getAccentColor() {
-    const dynamicColors = state.getGlobalSetting('dynamicColors');
-    return (dynamicColors === undefined || dynamicColors) 
-        ? state.dominantColor 
-        : COLORS.DEFAULT;
+    return state.getGlobalSetting('dynamicColors', true) ? state.dominantColor : COLORS.DEFAULT;
+}
+
+// Keep only the inputs of the last successfully sent frame per visible action.
+// A new socket or settings object requires a fresh image even for the same track.
+function changedFrame(context, ...values) {
+    const action = state.getAction(context);
+    if (!action || !state.connection?.isConnected()) return null;
+
+    const previous = action.buttonFrame;
+    const socket = state.connection.websocket;
+    const settings = action.settings;
+    const dimmed = state.playbackState === 'stopped';
+    const accent = dimmed ? COLORS.DARK_GRAY : getAccentColor();
+    if (previous && previous.socket === socket && previous.settings === settings &&
+        previous.dimmed === dimmed && previous.accent === accent &&
+        values.every((value, index) => value === previous.values[index])) {
+        return null;
+    }
+    return { socket, settings, dimmed, accent, values };
 }
 
 /**
@@ -34,22 +50,47 @@ function createCanvas() {
     return canvas;
 }
 
+const albumTiles = new Map([
+    ['top-left', [0, 0]], ['top-right', [1, 0]],
+    ['bottom-left', [0, 1]], ['bottom-right', [1, 1]]
+]);
+
+function albumTile(context) {
+    return albumTiles.get(state.getActionSettings(context)?.albumTile);
+}
+
 /**
  * Render album art button
  */
 export function renderAlbumArt(context) {
+    const action = state.getAction(context);
+    const art = state.currentAlbumArt;
+    const tile = albumTile(context);
+    const isDimmed = state.playbackState === 'stopped';
+    const previous = action.albumFrame;
+    if (previous && previous.art === art && previous.tile === tile && previous.isDimmed === isDimmed) return;
+    if (!state.connection?.isConnected()) return;
+    const frame = { art, tile, isDimmed };
+    action.albumFrame = frame;
     const canvas = createCanvas();
     const ctx = canvas.getContext('2d');
     
     ctx.fillStyle = COLORS.BLACK;
     ctx.fillRect(0, 0, CANVAS.BUTTON_SIZE, CANVAS.BUTTON_SIZE);
 
-    const isDimmed = state.playbackState === 'stopped';
-
-    if (state.currentAlbumArt) {
+    if (art) {
         const img = new Image();
         img.onload = () => {
-            ctx.drawImage(img, 0, 0, CANVAS.BUTTON_SIZE, CANVAS.BUTTON_SIZE);
+            if (state.getAction(context)?.albumFrame !== frame) return;
+            if (tile) {
+                const side = Math.min(img.naturalWidth, img.naturalHeight);
+                const half = side / 2;
+                const x = (img.naturalWidth - side) / 2 + tile[0] * half;
+                const y = (img.naturalHeight - side) / 2 + tile[1] * half;
+                ctx.drawImage(img, x, y, half, half, 0, 0, canvas.width, canvas.height);
+            } else {
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            }
             
             // Apply gray overlay when paused or stopped
             if (isDimmed) {
@@ -59,13 +100,16 @@ export function renderAlbumArt(context) {
             
             sendImage(context, canvas.toDataURL('image/png'));
         };
-        img.src = state.currentAlbumArt;
+        img.onerror = () => {
+            if (state.getAction(context)?.albumFrame === frame) sendImage(context, canvas.toDataURL('image/png'));
+        };
+        img.src = art;
     } else {
         // Show placeholder
         ctx.fillStyle = COLORS.DARK_GRAY;
         ctx.textAlign = 'center';
         ctx.font = '16px sans-serif';
-        ctx.fillText('No Album', 72, 76);
+        if (!tile) ctx.fillText('No Album', 72, 76);
         sendImage(context, canvas.toDataURL('image/png'));
     }
 }
@@ -82,6 +126,9 @@ export function renderAlbumArt(context) {
  * @param {string} context - Stream Deck button context
  */
 export function renderPlayPause(context) {
+    const frame = changedFrame(context, state.playbackState === 'playing');
+    if (!frame) return;
+
     const canvas = createCanvas();
     const ctx = canvas.getContext('2d');
 
@@ -116,13 +163,20 @@ export function renderPlayPause(context) {
         ctx.fill();
     }
 
-    sendImage(context, canvas.toDataURL('image/png'));
+    sendImage(context, canvas.toDataURL('image/png'), frame);
 }
 
 /**
  * Render info button (codec + track number)
  */
 export function renderInfo(context) {
+    const track = state.currentTrack;
+    const media = track?.Media?.[0];
+    const frame = changedFrame(context, getTextColor(), Boolean(track), track?.index,
+        media?.audioCodec, media?.bitrate, state.queuePosition, state.queueTotal,
+        state.playQueueIsPlaylist, state.albumTrackCount);
+    if (!frame) return;
+
     const canvas = createCanvas();
     const ctx = canvas.getContext('2d');
     
@@ -134,7 +188,6 @@ export function renderInfo(context) {
     const accentColor = isDimmed ? COLORS.DARK_GRAY : getAccentColor();
 
     if (state.currentTrack) {
-        const media = state.currentTrack.Media?.[0];
         const format = media?.audioCodec ? media.audioCodec.toUpperCase() : '---';
         const bitrate = media?.bitrate ? `${Math.round(media.bitrate)} kbps` : '';
         const isInQueue = state.queuePosition !== null && state.queueTotal !== null;
@@ -194,7 +247,7 @@ export function renderInfo(context) {
         ctx.fillText('No Track', 72, 72);
     }
     
-    sendImage(context, canvas.toDataURL('image/png'));
+    sendImage(context, canvas.toDataURL('image/png'), frame);
 }
 
 /**
@@ -282,6 +335,9 @@ export function renderTime(context) {
  * Render rating button
  */
 export function renderRating(context) {
+    const frame = changedFrame(context, Boolean(state.currentTrack), state.currentRating, getTextColor());
+    if (!frame) return;
+
     const canvas = createCanvas();
     const ctx = canvas.getContext('2d');
     
@@ -394,7 +450,7 @@ export function renderRating(context) {
         ctx.fillText("No Track", 72, 76);
     }
     
-    sendImage(context, canvas.toDataURL('image/png'));
+    sendImage(context, canvas.toDataURL('image/png'), frame);
 }
 
 /**
@@ -462,6 +518,9 @@ export function renderShuffle(context) {
  * Render repeat button
  */
 export function renderRepeat(context) {
+    const frame = changedFrame(context, state.currentRepeat);
+    if (!frame) return;
+
     const canvas = createCanvas();
     const ctx = canvas.getContext('2d');
     
@@ -516,13 +575,16 @@ export function renderRepeat(context) {
     ctx.textAlign = 'center';
     ctx.fillText(labelText, 72, 128);
     
-    sendImage(context, canvas.toDataURL('image/png'));
+    sendImage(context, canvas.toDataURL('image/png'), frame);
 }
 
 /**
  * Render previous button (double left arrows)
  */
 export function renderPrevious(context, animationFrame = null) {
+    const frame = changedFrame(context, animationFrame);
+    if (!frame) return;
+
     const canvas = createCanvas();
     const ctx = canvas.getContext('2d');
     
@@ -587,13 +649,16 @@ export function renderPrevious(context, animationFrame = null) {
         drawTriangles(centerX - CANVAS.BUTTON_SIZE);
     }
     
-    sendImage(context, canvas.toDataURL('image/png'));
+    sendImage(context, canvas.toDataURL('image/png'), frame);
 }
 
 /**
  * Render next button (double right arrows)
  */
 export function renderNext(context, animationFrame = null) {
+    const frame = changedFrame(context, animationFrame);
+    if (!frame) return;
+
     const canvas = createCanvas();
     const ctx = canvas.getContext('2d');
     
@@ -658,7 +723,7 @@ export function renderNext(context, animationFrame = null) {
         drawTriangles(centerX - CANVAS.BUTTON_SIZE);
     }
     
-    sendImage(context, canvas.toDataURL('image/png'));
+    sendImage(context, canvas.toDataURL('image/png'), frame);
 }
 
 /**
@@ -1184,17 +1249,176 @@ export function renderPrevAlbum(context) {
 /**
  * Send image to Stream Deck
  */
-function sendImage(context, dataUrl) {
+function sendImage(context, dataUrl, frame) {
+    if (state.getAction(context)?.action === ACTIONS.AJAZZ_STATUS) {
+        state.connection.send({ event: 'setFeedback', context, payload: { panel: dataUrl } });
+        return;
+    }
+
     if (state.connection && state.connection.isConnected()) {
-        state.connection.send({
+        const sent = state.connection.send({
             event: 'setImage',
             context: context,
             payload: { image: dataUrl, target: 0 }
         });
+        if (sent && frame) state.getAction(context).buttonFrame = frame;
     }
 }
 
+// AJAZZ crops each knob image independently. Keep each phrase inside one tile.
+function statusPhrases(ctx, title, size, maxTiles, width) {
+    ctx.font = 'bold ' + size + 'px sans-serif';
+    const words = title.trim().split(/\s+/);
+    const phrases = [];
+    let phrase = '';
+    for (const word of words) {
+        const candidate = phrase ? phrase + ' ' + word : word;
+        if (phrase && ctx.measureText(candidate).width > width) {
+            phrases.push(phrase);
+            phrase = word;
+        } else {
+            phrase = candidate;
+        }
+    }
+    phrases.push(phrase);
+    if (phrases.length > maxTiles) {
+        phrases.length = maxTiles;
+        phrases[maxTiles - 1] += '…';
+    }
+    return phrases;
+}
+
+let statusPalette = null;
+
+function blendAccent(from, to, fraction) {
+    if (fraction >= 1) return to;
+    const channels = [1, 3, 5].map(offset => {
+        const start = parseInt(from.slice(offset, offset + 2), 16);
+        const end = parseInt(to.slice(offset, offset + 2), 16);
+        return Math.round(start + (end - start) * fraction).toString(16).padStart(2, '0');
+    });
+    return '#' + channels.join('');
+}
+
+// All four fields sample one transition on the existing display timer.
+function getStatusAccent() {
+    const target = getAccentColor();
+    if (!state.currentAlbumArt || !state.getGlobalSetting('dynamicColors', true)) {
+        statusPalette = null;
+        return target;
+    }
+    const now = performance.now();
+    if (!statusPalette) statusPalette = { from: target, to: target, since: now };
+    const { from, to, since } = statusPalette;
+    const current = from === to ? to : blendAccent(from, to, Math.min(1, (now - since) / 1000));
+    if (target !== to) statusPalette = { from: current, to: target, since: now };
+    return current;
+}
+
+function getStatusTextColor(accent) {
+    if (!state.currentAlbumArt || !state.getGlobalSetting('dynamicColors', true)) return getTextColor();
+    // A light tint keeps deep album colors legible against the black display.
+    const channels = accent.slice(1).match(/../g).map(hex => parseInt(hex, 16));
+    return 'rgb(' + channels.map(c => Math.round(c + (255 - c) * 0.45)).join(', ') + ')';
+}
+
+function renderPanorama(context, action, section) {
+    const track = state.currentTrack;
+    const artist = track?.grandparentTitle || 'PLEXAMP';
+    const title = track?.title || 'No track';
+    const paused = state.playbackState === 'paused';
+    const time = track ? formatTime(state.currentPosition) + ' / ' + formatTime(state.trackDuration) : '';
+    const accent = getStatusAccent();
+    const color = getStatusTextColor(accent);
+    const inset = 24;
+    const width = 200 - inset * 2;
+    const fraction = Math.max(0, Math.min(1, (state.displayProgress || 0) / 25 - section));
+    const progress = Math.round(200 * fraction);
+    const frame = JSON.stringify([section, artist, title, paused, section === 3 ? time : '', accent, color, progress]);
+    if (action.statusFrame === frame) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = COLORS.BLACK;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = accent;
+    if (section === 3) {
+        ctx.font = 'bold 22px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(time, canvas.width - inset, 36, width);
+        ctx.textAlign = 'left';
+    } else {
+        const heading = (paused ? 'Ⅱ  ' : '') + artist;
+        const phrases = statusPhrases(ctx, heading, 22, 3, width);
+        ctx.fillText(phrases[section] || '', inset, 36, width);
+    }
+    ctx.fillStyle = color;
+    const phrases = statusPhrases(ctx, title, 32, 4, width);
+    ctx.fillText(phrases[section] || '', inset, 85, width);
+    ctx.fillStyle = COLORS.DARK_GRAY;
+    ctx.fillRect(0, 106, canvas.width, 7);
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 106, progress, 7);
+    sendImage(context, canvas.toDataURL('image/png'));
+    action.statusFrame = frame;
+}
+
+function renderAjazzStatus(context) {
+    if (!state.connection?.isConnected()) return;
+    const action = state.getAction(context);
+    const track = state.currentTrack;
+    const mode = action.settings.statusField || 'track';
+    const panorama = /^panorama-([1-4])$/.exec(mode);
+    if (panorama) {
+        renderPanorama(context, action, Number(panorama[1]) - 1);
+        return;
+    }
+    const time = formatTime(state.currentPosition);
+    const fields = {
+        track: track?.title, artist: track?.grandparentTitle,
+        album: track?.parentTitle, time: time + ' / ' + formatTime(state.trackDuration)
+    };
+    const label = track ? mode.toUpperCase() : 'PLEXAMP';
+    const value = track ? (fields[mode] || '—') : 'No track';
+    const accent = getStatusAccent();
+    const color = getStatusTextColor(accent);
+    const showProgress = mode === 'time';
+    const progress = showProgress ? Math.round(Math.max(0, Math.min(100, state.displayProgress || 0))) : 0;
+    const paused = showProgress && state.playbackState === 'paused';
+    const frame = JSON.stringify([label, value, accent, color, progress, paused]);
+    if (action.statusFrame === frame) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = COLORS.BLACK;
+    ctx.fillRect(0, 0, 200, 100);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(paused ? label + '  Ⅱ' : label, 8, 24);
+    ctx.fillStyle = color;
+    if (showProgress) {
+        ctx.font = 'bold 26px sans-serif';
+        ctx.fillText(value, 8, 64, 184);
+        ctx.fillStyle = COLORS.DARK_GRAY;
+        ctx.fillRect(8, 83, 184, 6);
+        ctx.fillStyle = accent;
+        ctx.fillRect(8, 83, 184 * progress / 100, 6);
+    } else {
+        const lines = statusPhrases(ctx, value, 24, 2, 184);
+        const firstBaseline = lines.length === 1 ? 66 : 55;
+        lines.forEach((line, index) => ctx.fillText(line, 8, firstBaseline + index * 28, 184));
+    }
+    sendImage(context, canvas.toDataURL('image/png'));
+    action.statusFrame = frame;
+}
+
 export default {
+    albumTile,
+    renderAjazzStatus,
     renderAlbumArt,
     renderPlayPause,
     renderPrevious,

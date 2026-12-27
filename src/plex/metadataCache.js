@@ -3,6 +3,7 @@
  * Handles metadata loading and rating cache management
  */
 
+import { CANVAS } from '../core/constants.js';
 import state from '../core/stateManager.js';
 import plexConnection from './plexConnection.js';
 import logger from '../utils/logger.js';
@@ -134,7 +135,8 @@ class MetadataCache {
             const dataUrl = await plexConnection.fetchAlbumArt(
                 thumbPath,
                 serverInfo?.serverUrl,
-                serverInfo?.token
+                serverInfo?.token,
+                CANVAS.BUTTON_SIZE * 2
             );
             
             state.currentAlbumArt = dataUrl;
@@ -167,11 +169,19 @@ class MetadataCache {
                     const pixels = ctx.getImageData(0, 0, 50, 50).data;
                     let r = 0, g = 0, b = 0, count = 0;
                     
+                    const all = [0, 0, 0];
+                    let opaque = 0;
+
                     // Sample pixels, skip too dark/bright, require saturation
                     for (let i = 0; i < pixels.length; i += 4) {
+                        if (pixels[i + 3] < 128) continue;
                         const pr = pixels[i];
                         const pg = pixels[i + 1];
                         const pb = pixels[i + 2];
+                        all[0] += pr;
+                        all[1] += pg;
+                        all[2] += pb;
+                        opaque++;
                         const brightness = (pr + pg + pb) / 3;
                         
                         if (brightness > 30 && brightness < 220) {
@@ -202,6 +212,10 @@ class MetadataCache {
                             g.toString(16).padStart(2, '0') +
                             b.toString(16).padStart(2, '0');
                         resolve(hex);
+                    } else if (opaque) {
+                        // Monochrome and pastel covers still have a palette of their own.
+                        resolve('#' + all.map(sum => Math.max(96, Math.round(sum / opaque))
+                            .toString(16).padStart(2, '0')).join(''));
                     } else {
                         resolve('#E5A00D');
                     }

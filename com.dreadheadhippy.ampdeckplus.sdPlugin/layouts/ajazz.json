@@ -1,0 +1,15 @@
+{
+  "id": "com.dreadheadhippy.ampdeckplus.ajazz",
+  "items": [
+    {
+      "key": "panel",
+      "type": "pixmap",
+      "rect": [
+        0,
+        0,
+        200,
+        100
+      ]
+    }
+  ]
+}

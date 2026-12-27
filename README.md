@@ -1,3 +1,37 @@
+# Ampdeck+ for AJAZZ AKP05E Pro and OpenDeck
+
+Personal fork of [DreadHeadHippy/AmpdeckPlus](https://github.com/DreadHeadHippy/AmpdeckPlus) for a dedicated Plexamp display. Tested on **AJAZZ AKP05E Pro** (USB 0300:3013), **macOS 27.2.1 on Apple Silicon**, **[OpenDeck 2.14.4](https://github.com/nekename/OpenDeck/releases/tag/v2.14.4)** and a [custom opendeck-akp05 build](https://github.com/GodlyPanda/opendeck-akp05/tree/8693090). Other systems and models are unverified for this fork.
+
+## Install on macOS
+
+1. Install OpenDeck and the [AKP05 device plugin](https://github.com/ambiso/opendeck-akp05). Quit Stream Dock AJAZZ before starting OpenDeck. The custom driver is only needed for dynamic knob lighting.
+2. Quit OpenDeck and back up any existing Ampdeck+ plugin and settings. From the root of this checkout, copy the **built plugin directory**. The upstream Marketplace download and bundled `.streamDeckPlugin` installer do not contain these changes.
+
+   ```sh
+   plugin=com.dreadheadhippy.ampdeckplus.sdPlugin
+   ditto "$plugin" "$HOME/Library/Application Support/opendeck/plugins/$plugin"
+   open -a OpenDeck
+   ```
+
+3. Start Plexamp, assign **Play / Pause**, sign in with Plex in the action settings and select your server and player. Enable **Dynamic accent colors from album art**.
+4. To rebuild after source changes, run `npm ci`, `npm run lint` and `npm run build`, then repeat the copy step.
+
+## Tested profile
+
+| Row | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Top | Top left | Top right | Rating | Repeat | Track Info |
+| Bottom | Bottom left | Bottom right | Play / Pause | Previous | Next |
+
+- Use **Album Art** on the first two columns and pick the matching quadrant under **Album Art Layout**. Tiled artwork is display-only.
+- Assign **Plexamp Status (AJAZZ)** to all four encoders. Set **Status Field** to Artist, Track, Album and Time from left to right. Each panel uses its own 200×100 feedback image. Keeping the progress bar on Time avoids gaps across panels.
+- The display blends artwork accents between tracks and skips unchanged button frames. This fork targets OpenDeck's Encoder feedback API. The original AJAZZ app uses different controller types.
+- Optional [dynamic ring lighting](https://github.com/ambiso/opendeck-akp05/pull/36) follows the Play / Pause icon (Large, 60 px) on zero-based key 7. Use sample coordinates 38%, 50%, brightness 50 and an 800 ms fade in the driver's configuration. Update the source key if you move the icon.
+
+## Original project documentation
+
+The following release links and installation instructions apply to upstream Ampdeck+.
+
 <h1 align="center">Ampdeck+</h1>
 
 <p align="center">

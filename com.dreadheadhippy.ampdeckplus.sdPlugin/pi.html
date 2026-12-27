@@ -240,6 +240,31 @@
         </div>
     </div>
 
+    <div id="albumTileSettings" style="display: none;" class="sdpi-item">
+        <label for="albumTile">Album Art Layout</label>
+        <select id="albumTile">
+            <option value="full">Full cover</option>
+            <option value="top-left">Top left</option>
+            <option value="top-right">Top right</option>
+            <option value="bottom-left">Bottom left</option>
+            <option value="bottom-right">Bottom right</option>
+        </select>
+    </div>
+
+    <div id="statusFieldSettings" style="display: none;" class="sdpi-item">
+        <label for="statusField">Status Field</label>
+        <select id="statusField">
+            <option value="track">Track</option>
+            <option value="artist">Artist</option>
+            <option value="album">Album</option>
+            <option value="time">Time</option>
+            <option value="panorama-1">Panorama 1/4</option>
+            <option value="panorama-2">Panorama 2/4</option>
+            <option value="panorama-3">Panorama 3/4</option>
+            <option value="panorama-4">Panorama 4/4</option>
+        </select>
+    </div>
+
     <div id="playPauseSettings" style="display: none;">
         <div class="sdpi-heading">Play/Pause Button Settings</div>
 
@@ -1099,6 +1124,16 @@
                 document.getElementById('playlistShuffle').checked = settings.playlistShuffle === true;
             }
 
+            if (actionUUID === 'com.dreadheadhippy.ampdeckplus.album-art') {
+                document.getElementById('albumTileSettings').style.display = 'block';
+                document.getElementById('albumTile').value = settings.albumTile || 'full';
+            }
+
+            if (actionUUID === 'com.dreadheadhippy.ampdeckplus.ajazz-status') {
+                document.getElementById('statusFieldSettings').style.display = 'block';
+                document.getElementById('statusField').value = settings.statusField || 'track';
+            }
+
             // Show navigation settings for next/previous/album-skip buttons
             if (actionUUID === 'com.dreadheadhippy.ampdeckplus.next' || actionUUID === 'com.dreadheadhippy.ampdeckplus.previous' || actionUUID === 'com.dreadheadhippy.ampdeckplus.skip-album' || actionUUID === 'com.dreadheadhippy.ampdeckplus.prev-album') {
                 document.getElementById('navigationSettings').style.display = 'block';
@@ -1334,6 +1369,14 @@
                 debugMode: document.getElementById('debugMode').checked
             };
             
+            if (actionInfo?.action === 'com.dreadheadhippy.ampdeckplus.album-art') {
+                settings.albumTile = document.getElementById('albumTile').value;
+            }
+
+            if (actionInfo?.action === 'com.dreadheadhippy.ampdeckplus.ajazz-status') {
+                settings.statusField = document.getElementById('statusField').value;
+            }
+
             // Add rating-specific settings if rating button
             if (actionInfo && (actionInfo.action === 'com.dreadheadhippy.ampdeckplus.next' || actionInfo.action === 'com.dreadheadhippy.ampdeckplus.previous' || actionInfo.action === 'com.dreadheadhippy.ampdeckplus.skip-album' || actionInfo.action === 'com.dreadheadhippy.ampdeckplus.prev-album')) {
                 settings.navigationIconSize = document.getElementById('navigationIconSize').value;
@@ -1398,6 +1441,8 @@
             statusEl.textContent = message;
         }
 
+        document.getElementById('albumTile').addEventListener('change', saveSettings);
+        document.getElementById('statusField').addEventListener('change', saveSettings);
         document.getElementById('textColor').addEventListener('change', saveSettings);
         document.getElementById('dynamicColors').addEventListener('change', saveSettings);
         document.getElementById('useLocalPlayer').addEventListener('change', function() {

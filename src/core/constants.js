@@ -8,6 +8,7 @@ export const VERSION = '2.0.23';
 
 // Action identifiers
 export const ACTIONS = {
+    AJAZZ_STATUS: 'com.dreadheadhippy.ampdeckplus.ajazz-status',
     ALBUM_ART: 'com.dreadheadhippy.ampdeckplus.album-art',
     PLAY_PAUSE: 'com.dreadheadhippy.ampdeckplus.play-pause',
     PLAY: 'com.dreadheadhippy.ampdeckplus.play',
